@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synthwave Beat Lab</title>
+<meta name="description" content="A neon synthwave step-sequencer drum machine and playable synth, built with the Web Audio API. No samples, no build step.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="sun" aria-hidden="true"></div>
+  <div class="grid-floor" aria-hidden="true"></div>
+
+  <main class="lab">
+    <header>
+      <h1>Synthwave <span>Beat Lab</span></h1>
+      <p class="tagline">A 16-step drum machine + playable synth, synthesized live with the Web Audio API. No samples.</p>
+    </header>
+
+    <!-- Transport -->
+    <section class="panel transport" aria-label="Transport">
+      <button id="playBtn" class="play-btn" type="button">▶ Play</button>
+      <label class="control">
+        <span>Tempo <strong id="bpmValue">112</strong> BPM</span>
+        <input id="bpmSlider" type="range" min="60" max="180" value="112" step="1">
+      </label>
+      <label class="control">
+        <span>Swing <strong id="swingValue">0%</strong></span>
+        <input id="swingSlider" type="range" min="0" max="50" value="0" step="1">
+      </label>
+      <label class="control">
+        <span>Master volume</span>
+        <input id="volumeSlider" type="range" min="0" max="100" value="80" step="1">
+      </label>
+    </section>
+
+    <!-- Sequencer -->
+    <section class="panel" aria-label="Step sequencer">
+      <div class="panel-head">
+        <h2>Step Sequencer</h2>
+        <div class="btn-row">
+          <button id="presetMidnight" class="chip" type="button">Preset: Midnight Drive</button>
+          <button id="presetNeon" class="chip" type="button">Preset: Neon Rain</button>
+          <button id="randomBtn" class="chip" type="button">🎲 Randomize</button>
+          <button id="clearBtn" class="chip" type="button">Clear</button>
+        </div>
+      </div>
+      <div id="sequencer" class="sequencer" role="grid" aria-label="16 step sequencer grid"></div>
+      <p class="hint">Tap cells to toggle steps. Rows: Kick · Snare · Hi-Hat · Clap — every sound is synthesized, no audio files.</p>
+    </section>
+
+    <!-- Synth -->
+    <section class="panel" aria-label="Synth keyboard">
+      <div class="panel-head">
+        <h2>Synth</h2>
+        <div class="btn-row synth-controls">
+          <label class="control inline">
+            <span>Waveform</span>
+            <select id="waveSelect">
+              <option value="sawtooth" selected>Sawtooth</option>
+              <option value="square">Square</option>
+              <option value="triangle">Triangle</option>
+            </select>
+          </label>
+          <label class="control inline">
+            <span>Filter <strong id="filterValue">3200 Hz</strong></span>
+            <input id="filterSlider" type="range" min="200" max="6000" value="3200" step="10">
+          </label>
+          <label class="control inline">
+            <span>Delay <strong id="delayValue">25%</strong></span>
+            <input id="delaySlider" type="range" min="0" max="60" value="25" step="1">
+          </label>
+        </div>
+      </div>
+      <div id="keyboard" class="keyboard" aria-label="Playable synth keyboard"></div>
+      <p class="hint">Play with mouse / touch, or your computer keyboard: <kbd>A</kbd>–<kbd>K</kbd> for white keys, <kbd>W</kbd> <kbd>E</kbd> <kbd>T</kbd> <kbd>Y</kbd> <kbd>U</kbd> for black keys.</p>
+    </section>
+
+    <footer>
+      <p>Built with the Web Audio API · <a href="https://github.com/zaLei-1/synthwave-beat-lab">github.com/zaLei-1/synthwave-beat-lab</a> · MIT</p>
+    </footer>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
