@@ -357,9 +357,11 @@ function buildSequencer() {
       cell.dataset.track = track.id;
       cell.dataset.step = String(s);
       cell.setAttribute("aria-label", `${track.label} step ${s + 1}`);
+      cell.setAttribute("aria-pressed", "false");
       cell.addEventListener("click", () => {
         pattern[ti][s] = !pattern[ti][s];
         cell.classList.toggle("on", pattern[ti][s]);
+        cell.setAttribute("aria-pressed", String(pattern[ti][s]));
         // Audition the sound when switching a step on.
         if (pattern[ti][s]) {
           initAudio();
@@ -378,6 +380,7 @@ function refreshGrid() {
     const ti = TRACKS.findIndex((t) => t.id === cell.dataset.track);
     const s = Number(cell.dataset.step);
     cell.classList.toggle("on", pattern[ti][s]);
+    cell.setAttribute("aria-pressed", String(pattern[ti][s]));
   });
 }
 
@@ -473,10 +476,18 @@ function buildKeyboard() {
   }
   const whiteWidthPct = 100 / whites.length;
 
+  const noteLabel = (m) => {
+    const n = NOTE_NAMES[m % 12];
+    const octave = Math.floor(m / 12) - 1;
+    return n.includes("#") ? `${n[0]} sharp ${octave}` : `${n}${octave}`;
+  };
+
   whites.forEach((midi, wi) => {
-    const el = document.createElement("div");
+    const el = document.createElement("button");
+    el.type = "button";
     el.className = "key-white";
     el.dataset.midi = String(midi);
+    el.setAttribute("aria-label", `Play note ${noteLabel(midi)}`);
     const label = document.createElement("span");
     label.className = "key-label";
     label.textContent = NOTE_NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
@@ -486,9 +497,11 @@ function buildKeyboard() {
     // A black key sits on the boundary after every white key except E and B.
     const name = NOTE_NAMES[midi % 12];
     if (name !== "E" && name !== "B" && midi + 1 <= LAST_MIDI) {
-      const black = document.createElement("div");
+      const black = document.createElement("button");
+      black.type = "button";
       black.className = "key-black";
       black.dataset.midi = String(midi + 1);
+      black.setAttribute("aria-label", `Play note ${noteLabel(midi + 1)}`);
       black.style.left = `${(wi + 1) * whiteWidthPct}%`;
       black.style.width = `${whiteWidthPct * 0.62}%`;
       kb.appendChild(black);
@@ -506,6 +519,21 @@ function buildKeyboard() {
     for (const evt of ["pointerup", "pointercancel", "lostpointercapture"]) {
       el.addEventListener(evt, () => noteOff(midi));
     }
+    // Keyboard activation for a focused key (the keys are real <button>s):
+    // hold Enter/Space to sound the note, release to stop it.
+    el.addEventListener("keydown", (ev) => {
+      if (ev.repeat) return;
+      if (ev.key === "Enter" || ev.key === " " || ev.key === "Spacebar") {
+        ev.preventDefault();
+        noteOn(midi);
+      }
+    });
+    el.addEventListener("keyup", (ev) => {
+      if (ev.key === "Enter" || ev.key === " " || ev.key === "Spacebar") {
+        ev.preventDefault();
+        noteOff(midi);
+      }
+    });
   });
 
   window.addEventListener("keydown", (ev) => {
