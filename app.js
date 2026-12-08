@@ -415,6 +415,165 @@ function randomize() {
   refreshGrid();
 }
 
+/* --------------------------------------------------------- beat generator */
+
+/*
+ * Local generative beat engine — no cloud model, no API key.
+ * The prompt picks a style archetype (keyword match, English + Chinese),
+ * a tempo and a swing; a seeded RNG then humanizes the archetype's base
+ * pattern with extra and dropped hits. The seed is derived from the
+ * prompt text, so the same words always regenerate the same groove;
+ * a variation index bumps the seed for a sibling groove in the same style.
+ */
+
+function hashSeed(str) {
+  let h = 0x811c9dc5; // FNV-1a offset basis
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193); // FNV prime
+  }
+  return h >>> 0;
+}
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/*
+ * Per-track arrays follow TRACKS order: [kick, snare, hihat, clap].
+ * base: the archetype's hits. add/addP: candidate steps that may gain a
+ * hit, with per-track probability. dropP: probability of dropping a
+ * non-anchor base hit. anchors: hits that are never dropped.
+ */
+const GEN_STYLES = [
+  {
+    id: "drive", label: "Synthwave Drive",
+    keywords: ["drive", "driving", "highway", "road trip", "neon", "retro", "synthwave", "outrun", "80s", "midnight", "city", "night drive",
+               "开车", "夜驾", "高速", "霓虹", "复古", "城市", "公路"],
+    bpm: [100, 122], swing: [0, 0.08],
+    base:    [[0, 4, 8, 12], [4, 12], [2, 6, 10, 14], [4, 12]],
+    add:     [[], [], [0, 4, 8, 12], []],
+    addP:    [0, 0, 0.5, 0],
+    dropP:   [0, 0, 0.1, 0],
+    anchors: [[0, 4, 8, 12], [4, 12], [], [4, 12]],
+  },
+  {
+    id: "chill", label: "Lo-Fi Rain",
+    keywords: ["rain", "rainy", "chill", "lofi", "lo-fi", "calm", "coffee", "sunday", "lazy", "sleep", "dream", "cozy",
+               "雨", "放松", "咖啡", "慢", "安静", "慵懒", "睡", "梦"],
+    bpm: [72, 90], swing: [0.18, 0.32],
+    base:    [[0, 7, 10], [4, 12], [0, 4, 8, 12], []],
+    add:     [[3, 6, 14], [], [2, 6, 10, 14], [12]],
+    addP:    [0.3, 0, 0.35, 0.25],
+    dropP:   [0, 0, 0.15, 0],
+    anchors: [[0], [4, 12], [], []],
+  },
+  {
+    id: "techno", label: "Warehouse Techno",
+    keywords: ["techno", "club", "rave", "warehouse", "berlin", "party", "dance", "edm",
+               "蹦迪", "派对", "俱乐部", "狂欢", "舞池"],
+    bpm: [124, 135], swing: [0, 0.05],
+    base:    [[0, 4, 8, 12], [4, 12], [2, 6, 10, 14], [4, 12]],
+    add:     [[], [], [0, 1, 3, 4, 5, 7, 8, 9, 11, 12, 13, 15], []],
+    addP:    [0, 0, 0.35, 0],
+    dropP:   [0, 0, 0.05, 0],
+    anchors: [[0, 4, 8, 12], [4, 12], [2, 6, 10, 14], [4, 12]],
+  },
+  {
+    id: "hiphop", label: "Boom Bap",
+    keywords: ["hiphop", "hip-hop", "hip hop", "rap", "trap", "boom bap",
+               "说唱", "嘻哈"],
+    bpm: [84, 96], swing: [0.22, 0.35],
+    base:    [[0, 6, 10], [4, 12], [0, 2, 4, 6, 8, 10, 12, 14], []],
+    add:     [[3, 7, 11, 14], [], [15], []],
+    addP:    [0.3, 0, 0.4, 0],
+    dropP:   [0, 0, 0.1, 0],
+    anchors: [[0], [4, 12], [], []],
+  },
+  {
+    id: "ambient", label: "Deep Space",
+    keywords: ["space", "ambient", "cosmic", "stars", "star", "galaxy", "float",
+               "太空", "宇宙", "星", "漂浮", "空灵"],
+    bpm: [64, 80], swing: [0.05, 0.15],
+    base:    [[0, 8], [], [4, 12], [8]],
+    add:     [[], [], [0, 6, 10, 14], []],
+    addP:    [0, 0, 0.25, 0],
+    dropP:   [0, 0, 0, 0],
+    anchors: [[0, 8], [], [], [8]],
+  },
+  {
+    id: "pop", label: "Sunset Pop",
+    keywords: ["summer", "sun", "sunny", "happy", "beach", "sunset",
+               "夏", "阳光", "开心", "快乐", "海滩", "日落", "元气"],
+    bpm: [104, 120], swing: [0.06, 0.14],
+    base:    [[0, 4, 8, 12], [4, 12], [0, 2, 4, 6, 8, 10, 12, 14], [4, 12]],
+    add:     [[14], [], [15], []],
+    addP:    [0.3, 0, 0.3, 0],
+    dropP:   [0, 0, 0, 0],
+    anchors: [[0, 4, 8, 12], [4, 12], [], [4, 12]],
+  },
+];
+
+/** Pure: prompt text (+ variation) -> { styleId, styleLabel, bpm, swing, pattern }. */
+function generatePattern(promptText, variation = 0) {
+  const text = (promptText || "").trim().toLowerCase();
+  const rng = mulberry32(hashSeed((text || "synthwave") + "#" + variation));
+
+  let style = null;
+  let bestScore = 0;
+  for (const st of GEN_STYLES) {
+    let score = 0;
+    for (const kw of st.keywords) if (text.includes(kw)) score++;
+    if (score > bestScore) { bestScore = score; style = st; }
+  }
+  if (!style) style = GEN_STYLES.find((s) => s.id === "drive");
+
+  let bpm = Math.round(style.bpm[0] + rng() * (style.bpm[1] - style.bpm[0]));
+  if (/(fast|turbo|intense|快|狂)/.test(text)) bpm = Math.min(180, bpm + 10);
+  if (/(slow|慢)/.test(text)) bpm = Math.max(60, bpm - 10);
+  const swing = style.swing[0] + rng() * (style.swing[1] - style.swing[0]);
+
+  const pat = TRACKS.map((_, ti) => {
+    const on = new Set(style.base[ti]);
+    for (const s of style.add[ti]) if (rng() < style.addP[ti]) on.add(s);
+    for (const s of [...on]) {
+      if (style.anchors[ti].includes(s)) continue;
+      if (rng() < style.dropP[ti]) on.delete(s);
+    }
+    return Array.from({ length: STEPS }, (_, s) => on.has(s));
+  });
+  pat[0][0] = true; // the downbeat kick always lands
+  return { styleId: style.id, styleLabel: style.label, bpm, swing, pattern: pat };
+}
+
+let genPromptText = "";
+let genVariation = 0;
+
+function applyGenerated(res, displayPrompt) {
+  pattern = res.pattern;
+  refreshGrid();
+
+  state.bpm = res.bpm;
+  document.getElementById("bpmSlider").value = String(res.bpm);
+  document.getElementById("bpmValue").textContent = String(res.bpm);
+
+  state.swing = res.swing;
+  const swingPct = Math.round(res.swing * 100);
+  document.getElementById("swingSlider").value = String(swingPct);
+  document.getElementById("swingValue").textContent = `${swingPct}%`;
+
+  document.getElementById("genStatus").textContent =
+    `Generated “${displayPrompt}” → ${res.styleLabel} · ${res.bpm} BPM · swing ${swingPct}%` +
+    (genVariation ? ` · variation ${genVariation}` : "") +
+    ". Press Play to hear it — or hit Variation for a sibling groove.";
+}
+
 /* ------------------------------------------------------------------ synth */
 
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
@@ -538,10 +697,12 @@ function buildKeyboard() {
 
   window.addEventListener("keydown", (ev) => {
     if (ev.repeat || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (/INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return; // typing, e.g. in the generator prompt
     const midi = KEY_MAP[ev.key.toLowerCase()];
     if (midi !== undefined) noteOn(midi);
   });
   window.addEventListener("keyup", (ev) => {
+    if (/INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
     const midi = KEY_MAP[ev.key.toLowerCase()];
     if (midi !== undefined) noteOff(midi);
   });
@@ -574,6 +735,17 @@ function bindControls() {
   document.getElementById("presetMidnight").addEventListener("click", () => setPattern(PRESETS.midnight));
   document.getElementById("presetNeon").addEventListener("click", () => setPattern(PRESETS.neon));
   document.getElementById("randomBtn").addEventListener("click", randomize);
+
+  document.getElementById("genForm").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    genPromptText = document.getElementById("genPrompt").value;
+    genVariation = 0;
+    applyGenerated(generatePattern(genPromptText, genVariation), genPromptText.trim() || "synthwave drive");
+  });
+  document.getElementById("genVariationBtn").addEventListener("click", () => {
+    genVariation++;
+    applyGenerated(generatePattern(genPromptText, genVariation), genPromptText.trim() || "synthwave drive");
+  });
   document.getElementById("clearBtn").addEventListener("click", () => {
     pattern = TRACKS.map(() => Array(STEPS).fill(false));
     refreshGrid();
@@ -602,7 +774,14 @@ function bindControls() {
 
 /* ------------------------------------------------------------------- init */
 
-buildSequencer();
-buildKeyboard();
-bindControls();
-setPattern(PRESETS.midnight); // load up something fun immediately
+if (typeof document !== "undefined") {
+  buildSequencer();
+  buildKeyboard();
+  bindControls();
+  setPattern(PRESETS.midnight); // load up something fun immediately
+}
+
+// Node-only hook so the pure generator can be unit-tested headlessly.
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { generatePattern };
+}

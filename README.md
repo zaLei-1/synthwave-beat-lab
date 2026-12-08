@@ -20,6 +20,9 @@ envelopes. There are no audio samples, no dependencies and no build step.
 - **Play / pause, tempo (60–180 BPM), swing and master volume**
 - **Two preset patterns** — *Midnight Drive* (four-on-the-floor) and *Neon Rain* (syncopated) —
   plus **Randomize** and **Clear**
+- **Prompt-to-beat generator** — type a mood or scene (*rainy night drive*, *berlin warehouse*,
+  雨夜咖啡） and get a full 16-step pattern with a matching tempo and swing, generated locally
+  (see below)
 - **Playable synth keyboard** (C4–E5) with mouse, touch and computer-keyboard input
   (`A`–`K` white keys, `W E T Y U` black keys, full mapping in code)
 - **Waveform selector** (sawtooth / square / triangle), **low-pass filter** cutoff and a
@@ -27,6 +30,16 @@ envelopes. There are no audio samples, no dependencies and no build step.
 - Synthwave look: striped retro sun, perspective grid floor, neon pink/cyan glow —
   responsive and tappable on mobile
 - Pressing a sequencer cell auditions the drum sound; spacebar toggles playback
+
+## Generate a beat from words
+
+Type a mood or scene into the **Generate a Beat** panel and it writes a 16-step pattern
+for you, with a matching tempo and swing. It runs **100 % locally — no cloud model and
+no API key**: your words are matched against built-in style archetypes (*Synthwave Drive*,
+*Lo-Fi Rain*, *Warehouse Techno*, *Boom Bap*, *Deep Space*, *Sunset Pop* — keywords work
+in English and Chinese), and a seeded groove generator humanizes the archetype with
+extra and dropped hits. The seed comes from your words, so the same prompt always makes
+the same beat; **Variation** re-rolls a sibling groove in the same style.
 
 ## How the drums are made (no samples!)
 
@@ -61,7 +74,7 @@ app.js       Web Audio engine: drum synthesis, lookahead scheduler, synth, UI
 - [ ] More drum tracks (open hat, tom, crash)
 - [ ] Bass sequencer lane driving the synth
 - [ ] Save / share patterns in the URL
-- [ ] Record and export a loop as WAV
+- [x] Record and export a loop as WAV (Export WAV button, 4 bars)
 
 ## License
 

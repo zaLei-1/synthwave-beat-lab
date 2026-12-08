@@ -35,6 +35,21 @@
       </label>
     </section>
 
+    <!-- Beat generator -->
+    <section class="panel" aria-label="Beat generator">
+      <div class="panel-head">
+        <h2>✨ Generate a Beat</h2>
+      </div>
+      <form id="genForm" class="gen-form">
+        <label for="genPrompt">Describe a mood or scene</label>
+        <input id="genPrompt" type="text" maxlength="80" autocomplete="off"
+               placeholder="e.g. rainy night drive · berlin warehouse · 雨夜咖啡">
+        <button id="genBtn" class="play-btn gen-btn" type="submit">Generate</button>
+        <button id="genVariationBtn" class="chip" type="button" title="Re-roll a sibling groove for the same words">🎲 Variation</button>
+      </form>
+      <p id="genStatus" class="hint" role="status">Runs 100% locally: your words pick a style, tempo and swing, and a seeded groove generator writes the pattern — the same words always make the same beat. No cloud model, no API key.</p>
+    </section>
+
     <!-- Sequencer -->
     <section class="panel" aria-label="Step sequencer">
       <div class="panel-head">
