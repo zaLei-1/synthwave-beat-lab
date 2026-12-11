@@ -8,7 +8,7 @@ envelopes. There are no audio samples, no dependencies and no build step.
 
 ## ▶️ Play it
 
-- **GitHub Pages:** enable Pages for this repo (Settings → Pages → deploy from `main`, root) and open the page.
+- **Live:** https://zalei-1.github.io/synthwave-beat-lab/
 - **Locally:** just open `index.html` in any modern browser. That's it.
 
 ## Features
