@@ -39,7 +39,11 @@ no API key**: your words are matched against built-in style archetypes (*Synthwa
 *Lo-Fi Rain*, *Warehouse Techno*, *Boom Bap*, *Deep Space*, *Sunset Pop* — keywords work
 in English and Chinese), and a seeded groove generator humanizes the archetype with
 extra and dropped hits. The seed comes from your words, so the same prompt always makes
-the same beat; **Variation** re-rolls a sibling groove in the same style.
+the same beat; **Variation** re-rolls a sibling groove in the same style while keeping
+the tempo locked. Generated beats auto-play, and the optional **BPM** field lets you
+set the tempo explicitly instead of letting the style pick it. **Copy share link**
+packs the exact pattern, tempo, swing and prompt into the URL — whoever opens it hears
+the same beat, no server involved.
 
 ## How the drums are made (no samples!)
 
@@ -73,7 +77,7 @@ app.js       Web Audio engine: drum synthesis, lookahead scheduler, synth, UI
 
 - [ ] More drum tracks (open hat, tom, crash)
 - [ ] Bass sequencer lane driving the synth
-- [ ] Save / share patterns in the URL
+- [x] Save / share patterns in the URL (Copy share link button — pattern, tempo, swing and prompt ride in the link)
 - [x] Record and export a loop as WAV (Export WAV button, 4 bars)
 
 ## License

@@ -520,8 +520,8 @@ const GEN_STYLES = [
   },
 ];
 
-/** Pure: prompt text (+ variation) -> { styleId, styleLabel, bpm, swing, pattern }. */
-function generatePattern(promptText, variation = 0) {
+/** Pure: prompt text (+ variation, optional explicit BPM) -> { styleId, styleLabel, bpm, swing, pattern }. */
+function generatePattern(promptText, variation = 0, bpmOverride = null) {
   const text = (promptText || "").trim().toLowerCase();
   const rng = mulberry32(hashSeed((text || "synthwave") + "#" + variation));
 
@@ -537,6 +537,8 @@ function generatePattern(promptText, variation = 0) {
   let bpm = Math.round(style.bpm[0] + rng() * (style.bpm[1] - style.bpm[0]));
   if (/(fast|turbo|intense|快|狂)/.test(text)) bpm = Math.min(180, bpm + 10);
   if (/(slow|慢)/.test(text)) bpm = Math.max(60, bpm - 10);
+  // An explicit BPM from the user always wins over the style's tempo range.
+  if (bpmOverride) bpm = Math.min(180, Math.max(60, Math.round(bpmOverride)));
   const swing = style.swing[0] + rng() * (style.swing[1] - style.swing[0]);
 
   const pat = TRACKS.map((_, ti) => {
@@ -555,7 +557,7 @@ function generatePattern(promptText, variation = 0) {
 let genPromptText = "";
 let genVariation = 0;
 
-function applyGenerated(res, displayPrompt) {
+function applyGenerated(res, displayPrompt, tempoNote = "") {
   pattern = res.pattern;
   refreshGrid();
 
@@ -568,10 +570,13 @@ function applyGenerated(res, displayPrompt) {
   document.getElementById("swingSlider").value = String(swingPct);
   document.getElementById("swingValue").textContent = `${swingPct}%`;
 
+  // Auto-play so first-timers hear the beat right away instead of hunting for Play.
+  if (!state.playing) startStop();
+
   document.getElementById("genStatus").textContent =
-    `Generated “${displayPrompt}” → ${res.styleLabel} · ${res.bpm} BPM · swing ${swingPct}%` +
+    `Generated “${displayPrompt}” → ${res.styleLabel} · ${res.bpm} BPM${tempoNote} · swing ${swingPct}%` +
     (genVariation ? ` · variation ${genVariation}` : "") +
-    ". Press Play to hear it — or hit Variation for a sibling groove.";
+    ". Now playing — hit Variation for a sibling groove at the same tempo.";
 }
 
 /* ------------------------------------------------------------------ synth */
@@ -708,11 +713,77 @@ function buildKeyboard() {
   });
 }
 
+/* ------------------------------------------------------------ share link */
+
+/**
+ * Pure: pattern + tempo/swing (+ optional generator prompt) -> URL hash.
+ * Each track is 16 steps = one 16-bit word = 4 hex chars, so a whole beat
+ * fits in a short, copyable link. No server, no storage.
+ */
+function encodeBeat(pat, bpm, swingPct, prompt) {
+  const tracks = pat.map((row) => {
+    let bits = 0;
+    row.forEach((on, s) => { if (on) bits |= (1 << s); });
+    return bits.toString(16).padStart(4, "0");
+  });
+  let hash = `#b=${tracks.join("-")}&bpm=${Math.round(bpm)}&swing=${Math.round(swingPct)}`;
+  if (prompt && prompt.trim()) hash += `&p=${encodeURIComponent(prompt.trim().slice(0, 80))}`;
+  return hash;
+}
+
+/** Pure: URL hash -> { pattern, bpm, swingPct, prompt } or null if invalid. */
+function decodeBeat(hash) {
+  if (!hash || hash[0] !== "#") return null;
+  const params = new URLSearchParams(hash.slice(1));
+  const parts = (params.get("b") || "").split("-");
+  if (parts.length !== TRACKS.length) return null;
+  const pat = [];
+  for (const part of parts) {
+    if (!/^[0-9a-f]{4}$/i.test(part)) return null;
+    const bits = parseInt(part, 16);
+    pat.push(Array.from({ length: STEPS }, (_, s) => Boolean(bits & (1 << s))));
+  }
+  const bpm = Math.min(180, Math.max(60, Number(params.get("bpm")) || 112));
+  const swingPct = Math.min(50, Math.max(0, Number(params.get("swing")) || 0));
+  return { pattern: pat, bpm, swingPct, prompt: (params.get("p") || "").slice(0, 80) };
+}
+
+function applyBeat(beat) {
+  pattern = beat.pattern;
+  refreshGrid();
+  state.bpm = beat.bpm;
+  document.getElementById("bpmSlider").value = String(beat.bpm);
+  document.getElementById("bpmValue").textContent = String(beat.bpm);
+  state.swing = beat.swingPct / 100;
+  document.getElementById("swingSlider").value = String(beat.swingPct);
+  document.getElementById("swingValue").textContent = `${beat.swingPct}%`;
+  if (beat.prompt) {
+    genPromptText = beat.prompt;
+    document.getElementById("genPrompt").value = beat.prompt;
+    document.getElementById("genStatus").textContent =
+      `Loaded a shared beat${beat.prompt ? ` from “${beat.prompt}”` : ""} · ${beat.bpm} BPM · swing ${beat.swingPct}%. Press Play to hear it.`;
+  }
+}
+
+async function copyShareLink() {
+  const hash = encodeBeat(pattern, state.bpm, state.swing * 100, genPromptText);
+  const url = `${location.href.split("#")[0]}${hash}`;
+  history.replaceState(null, "", hash);
+  const status = document.getElementById("shareStatus");
+  try {
+    await navigator.clipboard.writeText(url);
+    status.textContent = "Link copied — it restores this exact beat.";
+  } catch {
+    status.textContent = "Copy this link from the address bar — it restores this exact beat.";
+  }
+}
+
 /* --------------------------------------------------------------- controls */
 
 function bindControls() {
   document.getElementById("playBtn").addEventListener("click", startStop);
   document.getElementById("exportBtn").addEventListener("click", exportWav);
+  document.getElementById("shareBtn").addEventListener("click", copyShareLink);
 
   const bpm = document.getElementById("bpmSlider");
   bpm.addEventListener("input", () => {
@@ -740,11 +811,22 @@ function bindControls() {
     ev.preventDefault();
     genPromptText = document.getElementById("genPrompt").value;
     genVariation = 0;
-    applyGenerated(generatePattern(genPromptText, genVariation), genPromptText.trim() || "synthwave drive");
+    const bpmInput = document.getElementById("genBpm").value.trim();
+    const bpmOverride = bpmInput ? Number(bpmInput) : null;
+    applyGenerated(
+      generatePattern(genPromptText, genVariation, bpmOverride),
+      genPromptText.trim() || "synthwave drive",
+      bpmOverride ? " (your BPM)" : " (picked from the style — set BPM to lock your own)"
+    );
   });
   document.getElementById("genVariationBtn").addEventListener("click", () => {
     genVariation++;
-    applyGenerated(generatePattern(genPromptText, genVariation), genPromptText.trim() || "synthwave drive");
+    // Variation re-rolls the groove only: tempo stays locked at the current BPM.
+    applyGenerated(
+      generatePattern(genPromptText, genVariation, state.bpm),
+      genPromptText.trim() || "synthwave drive",
+      " (tempo locked)"
+    );
   });
   document.getElementById("clearBtn").addEventListener("click", () => {
     pattern = TRACKS.map(() => Array(STEPS).fill(false));
@@ -779,9 +861,11 @@ if (typeof document !== "undefined") {
   buildKeyboard();
   bindControls();
   setPattern(PRESETS.midnight); // load up something fun immediately
+  const shared = decodeBeat(location.hash);
+  if (shared) applyBeat(shared); // a share link overrides the preset
 }
 
 // Node-only hook so the pure generator can be unit-tested headlessly.
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { generatePattern };
+  module.exports = { generatePattern, encodeBeat, decodeBeat };
 }

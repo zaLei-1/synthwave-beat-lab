@@ -21,6 +21,8 @@
     <section class="panel transport" aria-label="Transport">
       <button id="playBtn" class="play-btn" type="button">▶ Play</button>
       <button id="exportBtn" class="chip" type="button" title="Render 4 bars of the current pattern — with the current BPM and swing — to a downloadable WAV file">⬇ Export WAV (4 bars)</button>
+      <button id="shareBtn" class="chip" type="button" title="Copy a link that restores this exact pattern, tempo and swing">🔗 Copy share link</button>
+      <span id="shareStatus" class="hint" role="status"></span>
       <label class="control">
         <span>Tempo <strong id="bpmValue">112</strong> BPM</span>
         <input id="bpmSlider" type="range" min="60" max="180" value="112" step="1">
@@ -44,8 +46,11 @@
         <label for="genPrompt">Describe a mood or scene</label>
         <input id="genPrompt" type="text" maxlength="80" autocomplete="off"
                placeholder="e.g. rainy night drive · berlin warehouse · 雨夜咖啡">
+        <label for="genBpm">BPM (optional)</label>
+        <input id="genBpm" type="number" min="60" max="180" step="1" inputmode="numeric"
+               placeholder="Auto" title="Leave empty to let the style pick the tempo. Variation always keeps the current BPM.">
         <button id="genBtn" class="play-btn gen-btn" type="submit">Generate</button>
-        <button id="genVariationBtn" class="chip" type="button" title="Re-roll a sibling groove for the same words">🎲 Variation</button>
+        <button id="genVariationBtn" class="chip" type="button" title="Re-roll a sibling groove for the same words — tempo stays locked">🎲 Variation</button>
       </form>
       <p id="genStatus" class="hint" role="status">Runs 100% locally: your words pick a style, tempo and swing, and a seeded groove generator writes the pattern — the same words always make the same beat. No cloud model, no API key.</p>
     </section>
